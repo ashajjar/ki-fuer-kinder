@@ -23,9 +23,7 @@ export const useChat = (): UseChatResult => {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(),
   ]);
-  const [activeId, setActiveId] = useState<string | null>(
-    () => null
-  );
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -45,17 +43,6 @@ export const useChat = (): UseChatResult => {
     []
   );
 
-  const appendMessage = useCallback(
-    (id: string, message: ChatMessage) => {
-      updateConversation(id, (c) => ({
-        ...c,
-        messages: [...c.messages, message],
-        updatedAt: Date.now(),
-      }));
-    },
-    [updateConversation]
-  );
-
   const appendToLastAssistant = useCallback(
     (id: string, chunk: string) => {
       updateConversation(id, (c) => {
@@ -67,6 +54,23 @@ export const useChat = (): UseChatResult => {
           content: last.content + chunk,
         };
         return { ...c, messages, updatedAt: Date.now() };
+      });
+    },
+    [updateConversation]
+  );
+
+  const removeTrailingEmptyAssistant = useCallback(
+    (id: string) => {
+      updateConversation(id, (c) => {
+        const last = c.messages[c.messages.length - 1];
+        if (!last || last.role !== 'assistant' || last.content.length > 0) {
+          return c;
+        }
+        return {
+          ...c,
+          messages: c.messages.slice(0, -1),
+          updatedAt: Date.now(),
+        };
       });
     },
     [updateConversation]
@@ -109,22 +113,15 @@ export const useChat = (): UseChatResult => {
   const sendMessage = useCallback(
     async (content: string) => {
       const trimmed = content.trim();
-      if (!trimmed || isStreaming) return;
+      const targetId = resolvedActiveId;
+      if (!trimmed || isStreaming || !targetId) return;
 
       const userMessage = createMessage('user', trimmed);
       const assistantMessage = createMessage('assistant', '');
-
-      let targetId = resolvedActiveId;
       let historyForRequest: ChatMessage[] = [];
 
-      setConversations((prev) => {
-        let list = prev;
-        if (!targetId || !list.some((c) => c.id === targetId)) {
-          const fresh = createConversation();
-          targetId = fresh.id;
-          list = [fresh, ...list];
-        }
-        return list.map((c) => {
+      setConversations((prev) =>
+        prev.map((c) => {
           if (c.id !== targetId) return c;
           const isFirst = c.messages.length === 0;
           historyForRequest = [...c.messages, userMessage];
@@ -134,10 +131,10 @@ export const useChat = (): UseChatResult => {
             messages: [...c.messages, userMessage, assistantMessage],
             updatedAt: Date.now(),
           };
-        });
-      });
+        })
+      );
 
-      if (targetId) setActiveId(targetId);
+      setActiveId(targetId);
       setIsStreaming(true);
 
       const controller = new AbortController();
@@ -146,27 +143,29 @@ export const useChat = (): UseChatResult => {
       try {
         await streamOllamaResponse(
           historyForRequest,
-          (chunk) => {
-            if (targetId) appendToLastAssistant(targetId, chunk);
-          },
+          (chunk) => appendToLastAssistant(targetId, chunk),
           controller.signal
         );
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
-        const message =
+        const reason =
           err instanceof Error ? err.message : 'Unbekannter Fehler';
-        if (targetId) {
-          appendToLastAssistant(
-            targetId,
-            `\n\n⚠️ Entschuldige, ich konnte gerade nicht antworten. (${message})`
-          );
-        }
+        appendToLastAssistant(
+          targetId,
+          `\n\n⚠️ Entschuldige, ich konnte gerade nicht antworten. (${reason})`
+        );
       } finally {
+        removeTrailingEmptyAssistant(targetId);
         abortRef.current = null;
         setIsStreaming(false);
       }
     },
-    [appendToLastAssistant, isStreaming, resolvedActiveId]
+    [
+      appendToLastAssistant,
+      isStreaming,
+      removeTrailingEmptyAssistant,
+      resolvedActiveId,
+    ]
   );
 
   return {

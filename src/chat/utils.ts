@@ -1,4 +1,4 @@
-import { ChatMessage, Conversation } from './types';
+import { ChatMessage, Conversation, MessageRole } from './types';
 
 export const generateId = (): string => {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -8,7 +8,7 @@ export const generateId = (): string => {
 };
 
 export const createMessage = (
-  role: ChatMessage['role'],
+  role: MessageRole,
   content: string
 ): ChatMessage => ({
   id: generateId(),
