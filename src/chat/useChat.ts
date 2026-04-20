@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage, Conversation } from './types';
 import {
   createConversation,
@@ -6,6 +6,7 @@ import {
   deriveTitle,
 } from './utils';
 import { streamOllamaResponse } from './ollamaClient';
+import { loadPersistedChat, savePersistedChat } from './storage';
 
 interface UseChatResult {
   conversations: Conversation[];
@@ -20,14 +21,21 @@ interface UseChatResult {
 }
 
 export const useChat = (): UseChatResult => {
-  const [conversations, setConversations] = useState<Conversation[]>(() => [
-    createConversation(),
-  ]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>(() => {
+    const persisted = loadPersistedChat();
+    return persisted?.conversations ?? [createConversation()];
+  });
+  const [activeId, setActiveId] = useState<string | null>(
+    () => loadPersistedChat()?.activeId ?? null
+  );
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const resolvedActiveId = activeId ?? conversations[0]?.id ?? null;
+
+  useEffect(() => {
+    savePersistedChat({ conversations, activeId: resolvedActiveId });
+  }, [conversations, resolvedActiveId]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === resolvedActiveId),
