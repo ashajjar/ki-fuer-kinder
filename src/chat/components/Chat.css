@@ -1,0 +1,99 @@
+.chat-app {
+  display: flex;
+  height: 100vh;
+  width: 100%;
+  background: #f7f7f8;
+  color: #1f1f1f;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+}
+
+.chat-app__sidebar {
+  height: 100vh;
+}
+
+.chat-app__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.chat-app__topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.chat-app__menu {
+  display: none;
+  background: transparent;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #1f1f1f;
+}
+
+.chat-app__menu:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.chat-app__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f1f1f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.chat-app__spacer {
+  width: 32px;
+}
+
+.chat-app__overlay {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .chat-app__sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 20;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.2);
+  }
+
+  .chat-app__sidebar--open {
+    transform: translateX(0);
+  }
+
+  .chat-app__sidebar--open .sidebar {
+    display: flex;
+  }
+
+  .chat-app__menu {
+    display: inline-flex;
+  }
+
+  .chat-app__overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 15;
+  }
+}
