@@ -1,27 +1,50 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Conversation } from '../types';
+import { useProfile } from '../useProfile';
+import ChangePinDialog from './ChangePinDialog';
+import ProfileEditor from './ProfileEditor';
+import UserAvatar from './UserAvatar';
 import './Sidebar.css';
 
 interface SidebarProps {
   conversations: Conversation[];
   activeId: string | null;
+  isStreaming?: boolean;
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  onLock?: () => void;
+  onChangePin?: (currentPin: string, newPin: string) => Promise<void>;
+  onLogout?: () => void;
+  userEmail?: string;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({
   conversations,
   activeId,
+  isStreaming,
   onSelect,
   onNew,
   onDelete,
+  onLock,
+  onChangePin,
+  onLogout,
+  userEmail,
 }) => {
+  const { profile, setAvatar, setName } = useProfile();
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isChangePinOpen, setIsChangePinOpen] = useState(false);
+
   return (
     <aside className="sidebar" aria-label="Chatverlauf">
       <div className="sidebar__header">
         <div className="sidebar__brand">
-          <span className="sidebar__logo" aria-hidden>✨</span>
+          <img
+            className="sidebar__logo"
+            src={`${process.env.PUBLIC_URL}/icon.svg`}
+            alt=""
+            aria-hidden="true"
+          />
           <span className="sidebar__title">KI für Kinder</span>
         </div>
         <button
@@ -69,11 +92,76 @@ const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       <div className="sidebar__footer">
-        <div className="sidebar__user">
-          <span className="sidebar__avatar" aria-hidden>🧒</span>
-          <span className="sidebar__user-name">Kleiner Entdecker</span>
-        </div>
+        <button
+          type="button"
+          className="sidebar__user"
+          onClick={() => setIsEditorOpen(true)}
+          aria-label="Profil bearbeiten"
+          aria-haspopup="dialog"
+        >
+          <UserAvatar
+            avatar={profile.avatar}
+            className="sidebar__avatar"
+            spinning={isStreaming}
+          />
+          <span className="sidebar__user-name" title={profile.name}>
+            {profile.name}
+          </span>
+          <span className="sidebar__user-edit" aria-hidden>✎</span>
+        </button>
+        {onChangePin && (
+          <button
+            type="button"
+            className="sidebar__lock"
+            onClick={() => setIsChangePinOpen(true)}
+            aria-label="PIN ändern"
+            title="PIN ändern"
+          >
+            <span aria-hidden>🔑</span>
+            <span>PIN ändern</span>
+          </button>
+        )}
+        {onLock && (
+          <button
+            type="button"
+            className="sidebar__lock"
+            onClick={onLock}
+            aria-label="App sperren"
+            title="App sperren"
+          >
+            <span aria-hidden>🔒</span>
+            <span>Sperren</span>
+          </button>
+        )}
+        {onLogout && (
+          <button
+            type="button"
+            className="sidebar__lock"
+            onClick={onLogout}
+            aria-label="Abmelden"
+            title={userEmail ? `Abmelden (${userEmail})` : 'Abmelden'}
+          >
+            <span aria-hidden>🚪</span>
+            <span>Abmelden</span>
+          </button>
+        )}
       </div>
+
+      {isEditorOpen && (
+        <ProfileEditor
+          profile={profile}
+          onAvatarChange={setAvatar}
+          onNameChange={setName}
+          onClose={() => setIsEditorOpen(false)}
+        />
+      )}
+
+      {isChangePinOpen && onChangePin && (
+        <ChangePinDialog
+          onChangePin={onChangePin}
+          onClose={() => setIsChangePinOpen(false)}
+        />
+      )}
     </aside>
   );
 };

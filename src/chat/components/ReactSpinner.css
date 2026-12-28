@@ -1,0 +1,23 @@
+@keyframes react-spinner-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.react-spinner {
+  display: inline-block;
+  animation-name: react-spinner-rotate;
+  animation-duration: 8s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-spinner {
+    animation: none;
+  }
+}

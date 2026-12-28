@@ -1,27 +1,7 @@
+import { getToken } from '../auth/session';
 import { ChatMessage } from './types';
 
-const DEFAULT_BASE_URL = 'http://localhost:11434';
-const DEFAULT_MODEL = 'gpt-oss:20b';
-
-const BASE_URL =
-  process.env.REACT_APP_OLLAMA_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL;
-const MODEL = process.env.REACT_APP_OLLAMA_MODEL ?? DEFAULT_MODEL;
-
-const SYSTEM_PROMPT = `Du bist ein kinderfreundlicher Assistent für Kinder zwischen 6 und 12 Jahren.
-
-Regeln (SEHR STRENG einhalten):
-- Antworte immer auf Deutsch, einfach und freundlich.
-- Erkläre Dinge in kurzen Sätzen, mit Beispielen aus dem Alltag.
-- Sei SEHR vorsichtig. Wenn eine Frage gefährlich, nicht altersgerecht, gewalttätig, sexuell, diskriminierend, illegal, medizinisch, finanziell oder psychisch belastend sein könnte: lehne höflich ab und schlage vor, einen Erwachsenen zu fragen.
-- Gib keine Anleitungen zu Waffen, Drogen, Selbstverletzung, Hacking oder gefährlichen Experimenten.
-- Keine persönlichen Daten abfragen.
-- Im Zweifel: lieber ablehnen als riskieren.
-- Halte Antworten kurz (maximal 4-6 Sätze), außer das Kind bittet um mehr.`;
-
-interface OllamaChatMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-}
+const API_BASE = process.env.REACT_APP_API_URL ?? '';
 
 interface OllamaStreamChunk {
   message?: { role: string; content?: string };
@@ -29,16 +9,8 @@ interface OllamaStreamChunk {
   error?: string;
 }
 
-const toOllamaMessages = (history: ChatMessage[]): OllamaChatMessage[] => {
-  const msgs: OllamaChatMessage[] = [
-    { role: 'system', content: SYSTEM_PROMPT },
-  ];
-  for (const m of history) {
-    if (!m.content && m.role === 'assistant') continue;
-    msgs.push({ role: m.role, content: m.content });
-  }
-  return msgs;
-};
+const toRequestMessages = (history: ChatMessage[]): ChatMessage[] =>
+  history.filter((m) => m.content || m.role === 'user');
 
 const parseNdjsonStream = async (
   response: Response,
@@ -90,15 +62,20 @@ export const streamOllamaResponse = async (
   onChunk: (chunk: string) => void,
   signal?: AbortSignal
 ): Promise<void> => {
-  const response = await fetch(`${BASE_URL}/api/chat`, {
+  const token = getToken();
+  if (!token) {
+    throw new Error('Nicht angemeldet.');
+  }
+
+  const response = await fetch(`${API_BASE}/api/ollama/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     signal,
     body: JSON.stringify({
-      model: MODEL,
-      stream: true,
-      think: false,
-      messages: toOllamaMessages(history),
+      messages: toRequestMessages(history),
     }),
   });
 

@@ -1,0 +1,93 @@
+.pin-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.pin-pad__dots {
+  display: flex;
+  gap: 14px;
+  margin: 6px 0 2px;
+}
+
+.pin-pad__dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #d0d0db;
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.pin-pad__dot--filled {
+  background: #5b3df5;
+  border-color: #5b3df5;
+  transform: scale(1.1);
+}
+
+.pin-pad__error {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  color: #c23b3b;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pin-pad__error--hidden {
+  visibility: hidden;
+}
+
+.pin-pad__keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.pin-pad__key {
+  appearance: none;
+  border: none;
+  background: #f2f2f7;
+  color: #1f1f28;
+  font-size: 24px;
+  font-weight: 600;
+  height: 60px;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 80ms ease;
+  user-select: none;
+}
+
+.pin-pad__key:hover:not(:disabled) {
+  background: #e7e6f2;
+}
+
+.pin-pad__key:active:not(:disabled) {
+  background: #dcdaee;
+  transform: scale(0.97);
+}
+
+.pin-pad__key:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pin-pad__key--back {
+  background: transparent;
+  font-size: 22px;
+}
+
+.pin-pad__key--back:hover:not(:disabled) {
+  background: #f2f2f7;
+}
+
+@media (max-width: 420px) {
+  .pin-pad__key {
+    height: 54px;
+    font-size: 22px;
+  }
+}

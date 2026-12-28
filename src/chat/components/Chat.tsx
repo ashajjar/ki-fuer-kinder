@@ -5,12 +5,25 @@ import ChatView from './ChatView';
 import ChatInput from './ChatInput';
 import './Chat.css';
 
-const Chat: React.FC = () => {
+interface ChatProps {
+  onLock?: () => void;
+  onChangePin?: (currentPin: string, newPin: string) => Promise<void>;
+  onLogout?: () => void;
+  userEmail?: string;
+}
+
+const Chat: React.FC<ChatProps> = ({
+  onLock,
+  onChangePin,
+  onLogout,
+  userEmail,
+}) => {
   const {
     conversations,
     activeConversation,
     activeId,
     isStreaming,
+    loading,
     selectConversation,
     newConversation,
     deleteConversation,
@@ -30,6 +43,14 @@ const Chat: React.FC = () => {
     setMobileSidebarOpen(false);
   };
 
+  if (loading) {
+    return (
+      <div className="chat-app chat-app--loading" role="status" aria-live="polite">
+        Chats werden geladen…
+      </div>
+    );
+  }
+
   return (
     <div className="chat-app">
       <div
@@ -40,9 +61,14 @@ const Chat: React.FC = () => {
         <Sidebar
           conversations={conversations}
           activeId={activeId}
+          isStreaming={isStreaming}
           onSelect={handleSelect}
           onNew={handleNew}
           onDelete={deleteConversation}
+          onLock={onLock}
+          onChangePin={onChangePin}
+          onLogout={onLogout}
+          userEmail={userEmail}
         />
       </div>
 

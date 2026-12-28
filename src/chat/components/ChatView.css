@@ -26,9 +26,12 @@
 }
 
 .chat-view__hero {
-  font-size: 44px;
-  line-height: 1;
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  display: block;
   margin-bottom: 4px;
+  box-shadow: 0 10px 28px rgba(46, 75, 217, 0.25);
   animation: hero-float 3s ease-in-out infinite;
 }
 

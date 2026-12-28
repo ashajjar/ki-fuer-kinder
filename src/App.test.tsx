@@ -1,22 +1,31 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+
+jest.mock('./chat/components/Chat', () => () => <div>Chat Mock</div>);
+jest.mock('./chat/components/LockScreen', () => () => <div>Lock Mock</div>);
+
 import App from './App';
 
-test('renders chat welcome screen', () => {
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+test('renders parent login screen when logged out', () => {
   render(<App />);
   expect(
-    screen.getByRole('heading', { name: /Hallo! Ich bin dein KI-Freund\./i })
+    screen.getByRole('heading', { name: /Eltern-Anmeldung/i })
   ).toBeInTheDocument();
 });
 
-test('renders message input', () => {
+test('renders login form fields', () => {
   render(<App />);
-  expect(screen.getByLabelText(/Nachricht eingeben/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/E-Mail/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Passwort/i)).toBeInTheDocument();
 });
 
-test('renders new chat button in sidebar', () => {
+test('renders register switch', () => {
   render(<App />);
   expect(
-    screen.getByRole('button', { name: /Neuen Chat starten/i })
+    screen.getByRole('button', { name: /Noch kein Konto/i })
   ).toBeInTheDocument();
 });

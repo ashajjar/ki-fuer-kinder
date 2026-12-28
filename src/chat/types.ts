@@ -4,6 +4,10 @@ export interface ChatMessage {
   id: string;
   role: MessageRole;
   content: string;
+  /** Data URL of a kid-friendly illustration generated for this reply. */
+  imageUrl?: string;
+  /** True while an illustration is being generated for this reply. */
+  imagePending?: boolean;
   createdAt: number;
 }
 

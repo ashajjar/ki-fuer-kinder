@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadRemoteChat, saveRemoteChat } from '../api/chat';
 import { ChatMessage, Conversation } from './types';
 import {
   createConversation,
   createMessage,
   deriveTitle,
 } from './utils';
+import { extractImagePrompt, IMAGE_MARKER } from './imageMarker';
+import { generateOllamaImage } from './ollamaImage';
 import { streamOllamaResponse } from './ollamaClient';
-import { loadPersistedChat, savePersistedChat } from './storage';
+import { playAssistantDoneChime } from './chime';
+import {
+  notifyAssistantDone,
+  requestNotificationPermission,
+} from './notification';
 
 interface UseChatResult {
   conversations: Conversation[];
   activeConversation: Conversation | undefined;
   activeId: string | null;
   isStreaming: boolean;
+  loading: boolean;
   selectConversation: (id: string) => void;
   newConversation: () => void;
   deleteConversation: (id: string) => void;
@@ -20,22 +28,72 @@ interface UseChatResult {
   stopStreaming: () => void;
 }
 
+const sanitizeConversations = (conversations: Conversation[]): Conversation[] =>
+  conversations.map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => {
+      if (m.role !== 'assistant' || !m.content.includes(IMAGE_MARKER)) {
+        return m;
+      }
+      const { text } = extractImagePrompt(m.content);
+      return { ...m, content: text, imagePending: false };
+    }),
+  }));
+
 export const useChat = (): UseChatResult => {
-  const [conversations, setConversations] = useState<Conversation[]>(() => {
-    const persisted = loadPersistedChat();
-    return persisted?.conversations ?? [createConversation()];
-  });
-  const [activeId, setActiveId] = useState<string | null>(
-    () => loadPersistedChat()?.activeId ?? null
-  );
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [loading, setLoading] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
+  const streamRawRef = useRef('');
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrate = async () => {
+      setLoading(true);
+      try {
+        const remote = await loadRemoteChat();
+        if (cancelled) return;
+        if (remote) {
+          setConversations(sanitizeConversations(remote.conversations));
+          setActiveId(remote.activeId ?? remote.conversations[0]?.id ?? null);
+        } else {
+          const fresh = createConversation();
+          setConversations([fresh]);
+          setActiveId(fresh.id);
+        }
+        hydratedRef.current = true;
+      } catch {
+        if (cancelled) return;
+        const fresh = createConversation();
+        setConversations([fresh]);
+        setActiveId(fresh.id);
+        hydratedRef.current = true;
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const resolvedActiveId = activeId ?? conversations[0]?.id ?? null;
 
   useEffect(() => {
-    savePersistedChat({ conversations, activeId: resolvedActiveId });
-  }, [conversations, resolvedActiveId]);
+    if (!hydratedRef.current || loading) return;
+    void saveRemoteChat({
+      conversations,
+      activeId: resolvedActiveId,
+    }).catch(() => {
+      // persistence is best-effort
+    });
+  }, [conversations, resolvedActiveId, loading]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === resolvedActiveId),
@@ -67,11 +125,71 @@ export const useChat = (): UseChatResult => {
     [updateConversation]
   );
 
+  const finalizeAssistantMessage = useCallback(
+    async (
+      conversationId: string,
+      messageId: string,
+      rawContent: string,
+      signal: AbortSignal
+    ) => {
+      const { text, imagePrompt } = extractImagePrompt(rawContent);
+
+      updateConversation(conversationId, (c) => ({
+        ...c,
+        messages: c.messages.map((m) =>
+          m.id === messageId
+            ? { ...m, content: text, imagePending: Boolean(imagePrompt) }
+            : m
+        ),
+        updatedAt: Date.now(),
+      }));
+
+      if (!imagePrompt || signal.aborted) return;
+
+      try {
+        const imageUrl = await generateOllamaImage(imagePrompt, signal);
+        if (signal.aborted) return;
+        updateConversation(conversationId, (c) => ({
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === messageId
+              ? { ...m, imageUrl, imagePending: false }
+              : m
+          ),
+          updatedAt: Date.now(),
+        }));
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        const reason =
+          err instanceof Error ? err.message : 'Unbekannter Fehler';
+        updateConversation(conversationId, (c) => ({
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  imagePending: false,
+                  content: `${text}\n\n🖼️ Das Bild konnte gerade nicht gezeichnet werden. (${reason})`,
+                }
+              : m
+          ),
+          updatedAt: Date.now(),
+        }));
+      }
+    },
+    [updateConversation]
+  );
+
   const removeTrailingEmptyAssistant = useCallback(
     (id: string) => {
       updateConversation(id, (c) => {
         const last = c.messages[c.messages.length - 1];
-        if (!last || last.role !== 'assistant' || last.content.length > 0) {
+        if (
+          !last ||
+          last.role !== 'assistant' ||
+          last.content.length > 0 ||
+          last.imageUrl
+        ) {
           return c;
         }
         return {
@@ -144,16 +262,29 @@ export const useChat = (): UseChatResult => {
 
       setActiveId(targetId);
       setIsStreaming(true);
+      void requestNotificationPermission();
 
       const controller = new AbortController();
       abortRef.current = controller;
+      streamRawRef.current = '';
 
+      let completedSuccessfully = false;
       try {
         await streamOllamaResponse(
           historyForRequest,
-          (chunk) => appendToLastAssistant(targetId, chunk),
+          (chunk) => {
+            streamRawRef.current += chunk;
+            appendToLastAssistant(targetId, chunk);
+          },
           controller.signal
         );
+        await finalizeAssistantMessage(
+          targetId,
+          assistantMessage.id,
+          streamRawRef.current,
+          controller.signal
+        );
+        completedSuccessfully = true;
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
         const reason =
@@ -166,10 +297,15 @@ export const useChat = (): UseChatResult => {
         removeTrailingEmptyAssistant(targetId);
         abortRef.current = null;
         setIsStreaming(false);
+        if (completedSuccessfully) {
+          playAssistantDoneChime();
+          notifyAssistantDone();
+        }
       }
     },
     [
       appendToLastAssistant,
+      finalizeAssistantMessage,
       isStreaming,
       removeTrailingEmptyAssistant,
       resolvedActiveId,
@@ -181,6 +317,7 @@ export const useChat = (): UseChatResult => {
     activeConversation,
     activeId: resolvedActiveId,
     isStreaming,
+    loading,
     selectConversation,
     newConversation,
     deleteConversation,
