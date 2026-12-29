@@ -1,52 +1,126 @@
-# Getting Started with Create React App
+# KI für Kinder
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A German-language chat app for children. It answers questions in a simple, kid-suitable way and is meant to stay conservative: if a question could cause harm, the assistant should refuse and point the child to an adult.
 
-## Available Scripts
+The initial promise of this project:
 
-In the project directory, you can run:
+- Families **self-host** the app.
+- Chat and image generation go to a **local Ollama** instance.
+- Image generation is **optional**.
+- The app includes **no telemetry**.
 
-### `npm start`
+This repository is the source for that self-hosted family app.
 
-Runs the React app and API server together in development mode.
+## Safety
+
+The assistant is instructed to be very cautious and to refuse dangerous, adult, illegal, medical, financial, or emotionally heavy topics. That behavior currently comes from a system prompt sent to the model, plus a kid-friendly prefix on image prompts.
+
+Parents stay in the loop. This app is a helper, not a substitute for supervision. Read [LIMITATIONS.md](LIMITATIONS.md) before letting a child use it.
+
+## Requirements
+
+- Node.js 18 or newer
+- [Ollama](https://ollama.com/) running locally
+- Chat model, default `gpt-oss:20b`:
+
+```bash
+ollama pull gpt-oss:20b
+```
+
+- Optional image model, default `x/flux2-klein:4b`:
+
+```bash
+ollama pull x/flux2-klein:4b
+```
+
+If the image model is missing, chat still works. Image requests fail until the model is installed.
+
+## Setup
+
+```bash
+git clone <repository-url>
+cd ki-fuer-kinder
+cp server/.env.example server/.env
+```
+
+Edit `server/.env` and set a long random `JWT_SECRET`. Then:
+
+```bash
+npm install
+npm start
+```
 
 - Frontend: [http://localhost:3000](http://localhost:3000)
-- API server: [http://localhost:3001](http://localhost:3001) (proxied from the frontend)
+- API: [http://localhost:3001](http://localhost:3001)
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+Create a parent account in the app, set a 4-digit PIN, and keep the password and PIN with the parent.
 
-### `npm run start:client`
+### Configuration
 
-Runs only the React frontend (API requests will fail unless the server is started separately with `npm run server`).
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3001` | API port |
+| `JWT_SECRET` | see [LIMITATIONS.md](LIMITATIONS.md) | Signs parent login tokens. Set a unique value. |
+| `DB_PATH` | `./data/app.db` | SQLite database path |
+| `OLLAMA_URL` | `http://localhost:11434` | Local Ollama URL |
+| `OLLAMA_MODEL` | `gpt-oss:20b` | Chat model |
+| `OLLAMA_IMAGE_MODEL` | `x/flux2-klein:4b` | Optional image model |
+| `OLLAMA_IMAGE_WIDTH` | `512` | Image width, clamped to 256–1024 |
+| `OLLAMA_IMAGE_HEIGHT` | `512` | Image height, clamped to 256–1024 |
 
-### `npm test`
+Copy values from `server/.env.example`. Keep `server/.env` and `server/data/` private.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## What is stored
 
-### `npm run build`
+The app keeps family data on the machine that runs the server, plus a few keys in the browser.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+**Server database (`server/data/app.db` by default)**
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+- Parent email address
+- Password hash
+- Account creation time
+- Child profile: display name and avatar
+- Full chat history as JSON, including generated images that were saved with messages
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+**Browser (`localStorage`)**
 
-### `npm run eject`
+- Login token: `ki-fuer-kinder:auth-token`
+- PIN lock for this browser: `ki-fuer-kinder:lock:v1:<userId>`
+- Older installs may still have leftover keys `ki-fuer-kinder:chat:v1` and `ki-fuer-kinder:profile:v1`
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+Chat messages are sent to the configured Ollama URL. With the default local URL, they stay on that machine. The app itself does not send analytics.
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## How to delete data
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+There is no account-deletion button yet.
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+- Delete a single conversation with the **×** button in the sidebar.
+- Log out to remove the login token from that browser.
+- To remove a family completely, stop the server and delete the SQLite files (`app.db`, `app.db-wal`, `app.db-shm`) under `server/data/`, or the path set in `DB_PATH`.
+- In the browser, clear site data for this app to remove the PIN hash, token, and any leftover local keys.
 
-## Learn More
+Deleting the database removes every account on that server.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Scripts
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```bash
+npm start          # API + frontend
+npm run start:client
+npm run server
+npm test
+npm run build
+```
+
+## Limitations
+
+Known gaps, including the default JWT secret and the browser PIN lock, are listed in [LIMITATIONS.md](LIMITATIONS.md).
+
+## License
+
+Copyright (C) 2026 Ahmad Hajjar
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3 of the License.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file for more details.
+
+If you run a modified version of this app as a network service, AGPL-3.0 requires you to offer the corresponding source to the people who use that service.
